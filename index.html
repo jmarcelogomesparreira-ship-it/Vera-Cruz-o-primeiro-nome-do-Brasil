@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vera Cruz · O Brasil como nunca foi visto</title>
+<meta name="description" content="Vera Cruz: o Brasil inteiro em 3D, com relevo, satélite, sol na posição real e voos de cinema. Feito com dados públicos.">
+<meta name="theme-color" content="#05070c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<style>
+  :root{
+    --ouro:#e9c46a; --ouro2:#f4a261; --tinta:#05070c; --vidro:rgba(10,14,22,.62);
+    --borda:rgba(255,255,255,.12); --texto:#f3f1ea; --suave:rgba(243,241,234,.66);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--tinta);color:var(--texto);font-family:Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+  #mapa{position:fixed;inset:0}
+  .maplibregl-ctrl-attrib{background:rgba(0,0,0,.45)!important;color:#bbb;font-size:10px}
+  .maplibregl-ctrl-attrib a{color:#ddd}
+
+  /* ---------- camadas de cinema ---------- */
+  #tinta-sol{position:fixed;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:0;transition:opacity 1.2s, background 1.2s}
+  #vinheta{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+  #grao{position:fixed;inset:-50%;pointer-events:none;opacity:.06;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:grao 1s steps(6) infinite}
+  @keyframes grao{0%{transform:translate(0,0)}25%{transform:translate(-4%,3%)}50%{transform:translate(3%,-5%)}75%{transform:translate(-2%,4%)}100%{transform:translate(0,0)}}
+  .faixa{position:fixed;left:0;right:0;height:0;background:#000;z-index:30;transition:height 1.4s cubic-bezier(.7,0,.2,1);pointer-events:none}
+  .faixa.cima{top:0}.faixa.baixo{bottom:0}
+  body.cinema .faixa{height:9vh}
+
+  /* ---------- abertura ---------- */
+  #abertura{position:fixed;inset:0;z-index:40;background:radial-gradient(ellipse at center,rgba(2,4,10,.55),rgba(2,4,10,0) 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;transition:opacity 1.6s}
+  #abertura.some{opacity:0;pointer-events:none}
+  #abertura .pre{letter-spacing:.42em;text-transform:uppercase;font-size:11px;color:var(--suave);margin-bottom:14px}
+  #abertura h1{font-family:Fraunces,serif;font-weight:400;font-size:clamp(54px,13vw,128px);line-height:.95;letter-spacing:-.02em;text-shadow:0 6px 40px rgba(0,0,0,.6)}
+  #abertura h1 span{color:var(--ouro)}
+  #abertura p{margin-top:16px;max-width:520px;color:var(--suave);font-size:15px;line-height:1.5}
+  #abertura button{margin-top:30px;padding:14px 30px;border-radius:999px;border:1px solid rgba(233,196,106,.6);background:rgba(233,196,106,.12);color:var(--texto);font:600 15px Inter;letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(6px)}
+  #abertura button:active{transform:scale(.97)}
+  #abertura .dica{margin-top:14px;font-size:12px;color:rgba(255,255,255,.4)}
+
+  /* ---------- interface ---------- */
+  .ui{transition:opacity .8s, transform .8s}
+  body.carregando .ui, body.cinema .ui{opacity:0;pointer-events:none}
+  .vidro{background:var(--vidro);border:1px solid var(--borda);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+
+  #topo{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;z-index:10;display:flex;gap:10px;align-items:center}
+  #marca{padding:10px 16px;font-family:Fraunces,serif;font-size:20px;white-space:nowrap;cursor:pointer}
+  #marca b{color:var(--ouro);font-weight:600}
+  #busca-box{flex:1;position:relative;max-width:420px}
+  #busca{width:100%;padding:13px 16px 13px 42px;border-radius:18px;border:1px solid var(--borda);background:var(--vidro);backdrop-filter:blur(14px);color:var(--texto);font:500 15px Inter;outline:none}
+  #busca::placeholder{color:rgba(255,255,255,.45)}
+  #busca-box .lupa{position:absolute;left:15px;top:50%;transform:translateY(-50%);opacity:.6;font-size:15px}
+  #resultados{position:absolute;top:calc(100% + 6px);left:0;right:0;overflow:hidden;display:none}
+  #resultados.ab{display:block}
+  #resultados div{padding:11px 16px;cursor:pointer;font-size:14px;border-bottom:1px solid rgba(255,255,255,.06)}
+  #resultados div:last-child{border:0}
+  #resultados div:hover,#resultados div.sel{background:rgba(233,196,106,.14)}
+  #resultados small{color:var(--suave);margin-left:6px}
+
+  #lado{position:fixed;right:12px;top:calc(74px + env(safe-area-inset-top));z-index:10;display:flex;flex-direction:column;gap:8px}
+  .bt{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:19px;cursor:pointer;border:1px solid var(--borda);background:var(--vidro);backdrop-filter:blur(14px);color:var(--texto);position:relative}
+  .bt.on{border-color:rgba(233,196,106,.7);box-shadow:0 0 0 1px rgba(233,196,106,.35) inset;background:rgba(233,196,106,.16)}
+  .bt[data-dica]:hover::after{content:attr(data-dica);position:absolute;right:54px;white-space:nowrap;background:rgba(0,0,0,.8);padding:6px 10px;border-radius:8px;font-size:12px}
+
+  /* destinos */
+  #destinos{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));z-index:10;display:flex;gap:10px;overflow-x:auto;padding:4px 12px;scrollbar-width:none;scroll-snap-type:x mandatory}
+  #destinos::-webkit-scrollbar{display:none}
+  .dest{flex:0 0 auto;scroll-snap-align:start;padding:12px 16px;min-width:150px;cursor:pointer;text-align:left;color:var(--texto);font:inherit}
+  .dest .ic{font-size:20px}
+  .dest .nm{font-weight:600;font-size:14px;margin-top:4px}
+  .dest .uf{font-size:11.5px;color:var(--suave);margin-top:2px}
+  .dest.on{border-color:rgba(233,196,106,.7);background:rgba(40,32,12,.7)}
+
+  /* painel de hora e ajustes */
+  #ajustes{position:fixed;left:12px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:11;width:min(340px,calc(100vw - 24px));padding:16px;display:none}
+  #ajustes.ab{display:block}
+  #ajustes h3{font-family:Fraunces,serif;font-weight:400;font-size:18px;margin-bottom:10px}
+  .linha{margin:12px 0}
+  .linha label{display:flex;justify-content:space-between;font-size:13px;color:var(--suave);margin-bottom:6px}
+  .linha label b{color:var(--texto);font-weight:600}
+  input[type=range]{width:100%;accent-color:var(--ouro)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{padding:7px 12px;border-radius:999px;border:1px solid var(--borda);background:rgba(255,255,255,.05);color:var(--texto);font:500 12.5px Inter;cursor:pointer}
+  .chip.on{background:rgba(233,196,106,.2);border-color:rgba(233,196,106,.7)}
+
+  /* cartão do lugar */
+  #cartao{position:fixed;left:12px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:12;width:min(360px,calc(100vw - 24px));padding:18px;display:none}
+  #cartao.ab{display:block;animation:sobe .45s cubic-bezier(.2,.8,.2,1)}
+  @keyframes sobe{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  #cartao .x{position:absolute;right:12px;top:10px;background:none;border:0;color:var(--suave);font-size:20px;cursor:pointer}
+  #cartao .titulo{font-family:Fraunces,serif;font-size:24px;line-height:1.1;padding-right:24px}
+  #cartao .sub{color:var(--suave);font-size:13px;margin-top:4px}
+  #cartao .texto{font-size:14px;line-height:1.55;margin-top:12px;color:rgba(243,241,234,.88)}
+  .dados{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .dado{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px}
+  .dado span{display:block;font-size:11px;color:var(--suave);text-transform:uppercase;letter-spacing:.06em}
+  .dado b{display:block;font-size:16px;margin-top:3px}
+  .acoes{display:flex;gap:8px;margin-top:14px}
+  .acoes button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--borda);background:rgba(255,255,255,.06);color:var(--texto);font:600 13px Inter;cursor:pointer}
+  .acoes button.pri{background:rgba(233,196,106,.18);border-color:rgba(233,196,106,.6)}
+
+  /* legenda de cinema */
+  #legenda{position:fixed;left:50%;bottom:calc(11vh + 10px);transform:translateX(-50%);z-index:35;text-align:center;pointer-events:none;opacity:0;transition:opacity 1s;width:min(720px,90vw)}
+  #legenda.ab{opacity:1}
+  #legenda .l1{font-family:Fraunces,serif;font-size:clamp(26px,5vw,44px);text-shadow:0 4px 30px rgba(0,0,0,.8)}
+  #legenda .l2{margin-top:6px;font-size:clamp(13px,2.4vw,16px);color:rgba(255,255,255,.82);text-shadow:0 2px 14px rgba(0,0,0,.9);line-height:1.5}
+  #sair-cinema{position:fixed;top:calc(9vh + 10px);right:14px;z-index:36;display:none;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4);color:#fff;font:600 12px Inter;cursor:pointer}
+  body.cinema #sair-cinema{display:block}
+
+  #aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:20;padding:10px 16px;font-size:13px;display:none}
+  #aviso.ab{display:block}
+
+  @media (max-width:640px){
+    #marca{padding:10px 12px;font-size:17px}
+    #marca .nome-longo{display:none}
+    .dest{min-width:132px;padding:10px 13px}
+    #lado{top:auto;bottom:calc(108px + env(safe-area-inset-bottom))}
+    #ajustes,#cartao{bottom:calc(100px + env(safe-area-inset-bottom))}
+    .bt{width:44px;height:44px}
+    #ajustes,#cartao{width:calc(100vw - 76px)}
+  }
+</style>
+</head>
+<body class="carregando">
+<div id="mapa"></div>
+<div id="tinta-sol"></div>
+<div id="vinheta"></div>
+<div id="grao"></div>
+<div class="faixa cima"></div><div class="faixa baixo"></div>
+
+<section id="abertura">
+  <div class="pre">Projeto de dados públicos</div>
+  <h1>Vera <span>Cruz</span></h1>
+  <p>O primeiro nome do Brasil. Agora, o Brasil inteiro em 3D: serras, chapadas, rios e o sol na posição de agora.</p>
+  <button id="comecar">▶ Começar o voo</button>
+  <div class="dica">Melhor com som ligado</div>
+</section>
+
+<header id="topo" class="ui">
+  <div id="marca" class="vidro" title="Voltar ao Brasil inteiro">Vera <b>Cruz</b></div>
+  <div id="busca-box">
+    <span class="lupa">🔎</span>
+    <input id="busca" type="search" placeholder="Voar até uma cidade… ex.: Iturama" autocomplete="off">
+    <div id="resultados" class="vidro"></div>
+  </div>
+</header>
+
+<nav id="lado" class="ui">
+  <button class="bt" id="bt-ajustes" data-dica="Hora do dia e relevo">☀️</button>
+  <button class="bt" id="bt-orbita" data-dica="Girar em volta">🛸</button>
+  <button class="bt" id="bt-tv" data-dica="Passeio automático">🎬</button>
+  <button class="bt" id="bt-voz" data-dica="Narração">🔈</button>
+  <button class="bt" id="bt-local" data-dica="Minha localização">📍</button>
+</nav>
+
+<div id="destinos" class="ui"></div>
+
+<section id="ajustes" class="vidro ui">
+  <h3>Luz e paisagem</h3>
+  <div class="linha">
+    <label>Hora do dia <b id="hora-txt">--:--</b></label>
+    <input type="range" id="hora" min="0" max="1439" step="5">
+    <div class="chips" style="margin-top:8px">
+      <button class="chip on" id="agora">Agora</button>
+      <button class="chip" data-h="nascer">Nascer do sol</button>
+      <button class="chip" data-h="720">Meio-dia</button>
+      <button class="chip" data-h="por">Pôr do sol</button>
+      <button class="chip" data-h="1320">Noite</button>
+    </div>
+  </div>
+  <div class="linha">
+    <label>Altura das montanhas <b id="exa-txt">1,5×</b></label>
+    <input type="range" id="exa" min="1" max="3" step=".1" value="1.5">
+  </div>
+  <div class="linha">
+    <label>Mostrar</label>
+    <div class="chips">
+      <button class="chip on" id="ch-nomes">Nomes</button>
+      <button class="chip on" id="ch-estados">Divisas</button>
+      <button class="chip" id="ch-leve">Modo leve</button>
+    </div>
+  </div>
+</section>
+
+<section id="cartao" class="vidro">
+  <button class="x" id="fecha-cartao" aria-label="Fechar">×</button>
+  <div class="titulo" id="c-titulo"></div>
+  <div class="sub" id="c-sub"></div>
+  <div class="texto" id="c-texto"></div>
+  <div class="dados" id="c-dados"></div>
+  <div class="acoes">
+    <button class="pri" id="c-voar">🛸 Sobrevoar aqui</button>
+    <button id="c-ouvir">🔈 Ouvir</button>
+  </div>
+</section>
+
+<div id="legenda"><div class="l1"></div><div class="l2"></div></div>
+<button id="sair-cinema">✕ Sair do passeio</button>
+<div id="aviso" class="vidro"></div>
+
+<script>
+/* =========================================================
+   VERA CRUZ · Etapa 1 — o Brasil em 3D
+   Relevo: AWS Terrain Tiles (Terrarium) · Imagem: Esri World Imagery
+   Noite: NASA Black Marble (GIBS) · Divisas: IBGE
+   ========================================================= */
+
+const DESTINOS = [
+  {id:'brasil', ic:'🇧🇷', nm:'Brasil inteiro', uf:'Visão geral', c:[-53.5,-14.5], z:3.3, p:20, b:0,
+   t:'Oito milhões e meio de quilômetros quadrados. Seis biomas, doze por cento da água doce do planeta e a maior floresta tropical do mundo.'},
+  {id:'veadeiros', ic:'🏞️', nm:'Chapada dos Veadeiros', uf:'Goiás', c:[-47.68,-14.17], z:12.2, p:72, b:-30,
+   t:'Um dos pontos mais altos do Planalto Central, com cânions, cachoeiras e cristais de quartzo. O Cerrado aqui tem mais de um bilhão de anos de rocha por baixo.'},
+  {id:'lencois', ic:'🏝️', nm:'Lençóis Maranhenses', uf:'Maranhão', c:[-43.12,-2.55], z:11.6, p:68, b:20,
+   t:'Dunas brancas que avançam com o vento e, entre elas, lagoas de água da chuva que aparecem de março a setembro.'},
+  {id:'iguacu', ic:'💧', nm:'Cataratas do Iguaçu', uf:'Paraná', c:[-54.437,-25.692], z:14.6, p:70, b:150,
+   t:'Cerca de duzentos e setenta e cinco quedas d’água na fronteira com a Argentina. A Garganta do Diabo tem oitenta metros de altura.'},
+  {id:'rio', ic:'🏙️', nm:'Rio de Janeiro', uf:'Pão de Açúcar', c:[-43.16,-22.95], z:12.6, p:70, b:-50,
+   t:'A cidade espremida entre a Serra do Mar e o Atlântico. Morros de granito, a Floresta da Tijuca e a Baía de Guanabara.'},
+  {id:'pantanal', ic:'🐊', nm:'Pantanal', uf:'Mato Grosso do Sul', c:[-56.8,-19.2], z:9.4, p:62, b:10,
+   t:'A maior planície alagável do planeta. Na cheia, até oitenta por cento dela fica debaixo d’água.'},
+  {id:'manaus', ic:'🌊', nm:'Encontro das Águas', uf:'Amazonas', c:[-59.88,-3.13], z:11, p:64, b:60,
+   t:'O Rio Negro, escuro, e o Solimões, barrento, correm lado a lado por quilômetros sem se misturar, até formar o Amazonas.'},
+  {id:'roraima', ic:'⛰️', nm:'Monte Roraima', uf:'Roraima', c:[-60.76,5.15], z:12.4, p:74, b:200,
+   t:'Uma mesa de pedra com quase três mil metros, na tríplice fronteira com a Venezuela e a Guiana. Topo quase sempre entre nuvens.'},
+  {id:'diamantina', ic:'🪨', nm:'Chapada Diamantina', uf:'Bahia', c:[-41.47,-12.46], z:12.3, p:70, b:-70,
+   t:'Paredões, grutas e o Morro do Pai Inácio. Foi terra de garimpo de diamante no século dezenove.'},
+  {id:'itaimbezinho', ic:'🏔️', nm:'Cânion Itaimbezinho', uf:'RS / SC', c:[-50.08,-29.16], z:13.3, p:74, b:120,
+   t:'Paredões de basalto com setecentos metros de queda, onde os Campos de Cima da Serra despencam para o litoral.'},
+  {id:'noronha', ic:'🐢', nm:'Fernando de Noronha', uf:'Pernambuco', c:[-32.43,-3.86], z:12.6, p:66, b:-20,
+   t:'Ilhas vulcânicas no meio do Atlântico, a trezentos e cinquenta quilômetros da costa. Berçário de golfinhos e tartarugas.'},
+  {id:'iturama', ic:'🌾', nm:'Rio Grande', uf:'Iturama · MG', c:[-50.19,-19.73], z:11.2, p:66, b:30,
+   t:'O Rio Grande separa Minas de São Paulo no Triângulo Mineiro. Em volta, o Cerrado virou mar de cana.'}
+];
+
+const $ = s => document.querySelector(s);
+const sem = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const fmt = (n,d=0) => n.toLocaleString('pt-BR',{maximumFractionDigits:d,minimumFractionDigits:d});
+
+/* ---------- aparelho fraco? começa leve ---------- */
+const fraco = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+let leve = fraco;
+let exagero = 1.5;
+
+/* ---------- mapa ---------- */
+const estilo = {
+  version: 8,
+  projection: {type: 'globe'},
+  sources: {
+    satelite: {type:'raster', tileSize:256, maxzoom:19,
+      tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution:'Imagens © Esri, Maxar, Earthstar Geographics'},
+    noite: {type:'raster', tileSize:256, maxzoom:8,
+      tiles:['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'],
+      attribution:'Noite: NASA Black Marble'},
+    nomes: {type:'raster', tileSize:256, maxzoom:19,
+      tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}']},
+    relevo: {type:'raster-dem', tileSize:256, maxzoom:14, encoding:'terrarium',
+      tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      attribution:'Relevo: AWS Terrain Tiles'},
+    sombra: {type:'raster-dem', tileSize:256, maxzoom:14, encoding:'terrarium',
+      tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png']},
+    brasil: {type:'geojson', data:'dados/brasil.json', attribution:'Divisas: IBGE'},
+    mascara:{type:'geojson', data:'dados/mascara.json'},
+    estados:{type:'geojson', data:'dados/estados.json'}
+  },
+  layers: [
+    {id:'fundo', type:'background', paint:{'background-color':'#02040a'}},
+    {id:'satelite', type:'raster', source:'satelite', paint:{'raster-fade-duration':400,'raster-contrast':.08,'raster-saturation':.12}},
+    {id:'sombra', type:'hillshade', source:'sombra', paint:{
+      'hillshade-exaggeration':.35,'hillshade-shadow-color':'rgba(10,12,30,.55)',
+      'hillshade-highlight-color':'rgba(255,240,210,.18)','hillshade-accent-color':'rgba(0,0,0,.2)',
+      'hillshade-illumination-anchor':'map','hillshade-illumination-direction':315}},
+    {id:'noite', type:'raster', source:'noite', paint:{'raster-opacity':0,'raster-fade-duration':0}},
+    {id:'mascara', type:'fill', source:'mascara', paint:{'fill-color':'#03050b','fill-opacity':.72}},
+    {id:'nomes', type:'raster', source:'nomes', minzoom:4.5, paint:{'raster-opacity':.85}},
+    {id:'estados', type:'line', source:'estados', paint:{'line-color':'rgba(255,255,255,.35)','line-width':['interpolate',['linear'],['zoom'],3,.5,8,1.2],'line-dasharray':[2,2]}},
+    {id:'brasil-brilho', type:'line', source:'brasil', paint:{'line-color':'#e9c46a','line-width':['interpolate',['linear'],['zoom'],2,4,8,10],'line-blur':['interpolate',['linear'],['zoom'],2,4,8,10],'line-opacity':.35}},
+    {id:'brasil', type:'line', source:'brasil', paint:{'line-color':'#f4d58d','line-width':['interpolate',['linear'],['zoom'],2,1,8,2.2]}}
+  ],
+  terrain: {source:'relevo', exaggeration:1.5},
+  sky: {}
+};
+
+const map = new maplibregl.Map({
+  container:'mapa', style:estilo,
+  center:[-20,-8], zoom:1.1, pitch:0, bearing:0,
+  maxPitch:85, attributionControl:{compact:true},
+  pixelRatio: leve ? 1 : Math.min(window.devicePixelRatio||1, 2),
+  canvasContextAttributes:{antialias:!leve}
+});
+
+/* ---------- sol na posição real (fórmulas do SunCalc, V. Agafonkin) ---------- */
+const RAD = Math.PI/180;
+function posSol(data, lat, lon){
+  const d = data.valueOf()/86400000 - 0.5 + 2440588 - 2451545;
+  const M = RAD*(357.5291 + 0.98560028*d);
+  const C = RAD*(1.9148*Math.sin(M) + 0.02*Math.sin(2*M) + 0.0003*Math.sin(3*M));
+  const L = M + C + RAD*102.9372 + Math.PI;
+  const e = RAD*23.4397;
+  const dec = Math.asin(Math.sin(e)*Math.sin(L));
+  const ra = Math.atan2(Math.sin(L)*Math.cos(e), Math.cos(L));
+  const th = RAD*(280.16 + 360.9856235*d) - (-lon*RAD) ;
+  const H = th - ra, phi = lat*RAD;
+  const alt = Math.asin(Math.sin(phi)*Math.sin(dec) + Math.cos(phi)*Math.cos(dec)*Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H)*Math.sin(phi) - Math.tan(dec)*Math.cos(phi));
+  return {alt: alt/RAD, az: (az/RAD + 180) % 360}; // az: graus a partir do norte, sentido horário
+}
+
+let horaManual = null; // minutos do dia (horário de Brasília) ou null = agora
+function dataDaCena(){
+  if (horaManual === null) return new Date();
+  const agora = new Date();
+  // monta a data de hoje no horário de Brasília (UTC-3)
+  const utc = Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate(), 0, 0) + (horaManual + 180)*60000;
+  return new Date(utc);
+}
+const mix = (a,b,t) => a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+
+function aplicarLuz(){
+  if (!map.isStyleLoaded()) return;
+  const c = map.getCenter();
+  const s = posSol(dataDaCena(), c.lat, c.lng);
+  const dia = clamp((s.alt + 4)/14, 0, 1);       // 0 = noite, 1 = dia pleno
+  const dourado = clamp(1 - Math.abs(s.alt - 3)/9, 0, 1); // pico perto do horizonte
+
+  const ceuDia=[92,150,214], ceuNoite=[4,7,20], ceuOuro=[236,140,84];
+  const horDia=[200,222,240], horNoite=[16,22,48], horOuro=[255,184,120];
+  let ceu = mix(ceuNoite, ceuDia, dia), hor = mix(horNoite, horDia, dia);
+  ceu = mix(ceu, ceuOuro, dourado*.45); hor = mix(hor, horOuro, dourado*.8);
+
+  map.setSky({
+    'sky-color': rgb(ceu), 'horizon-color': rgb(hor), 'fog-color': rgb(mix(hor,[0,0,0],.25)),
+    'sky-horizon-blend': .6, 'horizon-fog-blend': .5, 'fog-ground-blend': .35,
+    'atmosphere-blend': ['interpolate',['linear'],['zoom'],0,1,5,1,8,0]
+  });
+  map.setPaintProperty('satelite','raster-brightness-max', .18 + .82*dia);
+  map.setPaintProperty('satelite','raster-saturation', .12 + dourado*.25 - (1-dia)*.4);
+  map.setPaintProperty('noite','raster-opacity', clamp(1 - dia*1.4, 0, .9));
+  map.setPaintProperty('sombra','hillshade-illumination-direction', s.az);
+  map.setPaintProperty('sombra','hillshade-exaggeration', leve ? 0 : clamp(.25 + (1 - clamp(s.alt,0,60)/60)*.5, .25, .75) * (dia>0 ? 1 : .4));
+
+  const t = $('#tinta-sol');
+  t.style.background = dia < .15 ? 'linear-gradient(#0b1440,#050a20)' : `linear-gradient(rgba(255,170,90,.9),rgba(255,110,60,.7))`;
+  t.style.opacity = dia < .15 ? .55 : dourado*.55;
+
+  const d = dataDaCena();
+  const min = horaManual ?? ((d.getUTCHours()*60 + d.getUTCMinutes() - 180 + 1440) % 1440);
+  $('#hora').value = min;
+  $('#hora-txt').textContent = `${String(Math.floor(min/60)).padStart(2,'0')}:${String(min%60).padStart(2,'0')}` + (s.alt > 0 ? ` · sol a ${fmt(s.alt)}°` : ' · noite');
+}
+
+/* ---------- voz ---------- */
+let voz = false;
+function falar(txt){
+  if (!voz || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt);
+  u.lang = 'pt-BR'; u.rate = .95; u.pitch = .95;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('pt-br'));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+/* ---------- câmera ---------- */
+let orbitando = false, ultimoQuadro = 0;
+function girar(t){
+  if (!orbitando) return;
+  const dt = ultimoQuadro ? t - ultimoQuadro : 16; ultimoQuadro = t;
+  if (!map.isMoving()) map.setBearing(map.getBearing() + dt*0.0045);
+  requestAnimationFrame(girar);
+}
+function orbita(on){
+  orbitando = on; ultimoQuadro = 0;
+  $('#bt-orbita').classList.toggle('on', on);
+  if (on) requestAnimationFrame(girar);
+}
+function voar(dest, opts={}){
+  orbita(false);
+  map.flyTo({center:dest.c, zoom:dest.z, pitch:dest.p ?? 60, bearing:dest.b ?? 0,
+    duration: opts.duracao ?? 7000, curve:1.5, essential:true});
+  if (opts.girarDepois !== false) map.once('moveend', () => { if (!tvAtivo || opts.tv) orbita(true); });
+}
+['mousedown','touchstart','wheel'].forEach(ev => map.getCanvas().addEventListener(ev, () => { if (orbitando && !tvAtivo) orbita(false); }, {passive:true}));
+
+/* ---------- legenda de cinema ---------- */
+let legT;
+function legenda(l1, l2, ms=7000){
+  $('#legenda .l1').textContent = l1; $('#legenda .l2').textContent = l2 || '';
+  $('#legenda').classList.add('ab'); clearTimeout(legT);
+  legT = setTimeout(()=>$('#legenda').classList.remove('ab'), ms);
+}
+
+/* ---------- destinos ---------- */
+const barra = $('#destinos');
+DESTINOS.forEach(d => {
+  const b = document.createElement('button');
+  b.className = 'dest vidro'; b.dataset.id = d.id;
+  b.innerHTML = `<div class="ic">${d.ic}</div><div class="nm">${d.nm}</div><div class="uf">${d.uf}</div>`;
+  b.onclick = () => irDestino(d);
+  barra.appendChild(b);
+});
+function irDestino(d){
+  document.querySelectorAll('.dest').forEach(x=>x.classList.toggle('on', x.dataset.id===d.id));
+  fecharPaineis();
+  voar(d);
+  setTimeout(()=>{ mostrarCartao({titulo:d.nm, sub:d.uf, texto:d.t, lngLat:{lng:d.c[0],lat:d.c[1]}}); falar(`${d.nm}. ${d.t}`); }, 5200);
+}
+
+/* ---------- passeio automático (modo TV / cinema) ---------- */
+let tvAtivo = false, tvIdx = 0, tvTimer;
+function passeio(on){
+  tvAtivo = on;
+  document.body.classList.toggle('cinema', on);
+  $('#bt-tv').classList.toggle('on', on);
+  clearTimeout(tvTimer); fecharPaineis();
+  if (!on){ orbita(false); $('#legenda').classList.remove('ab'); speechSynthesis?.cancel?.(); return; }
+  const roteiro = DESTINOS.filter(d=>d.id!=='brasil');
+  const proximo = () => {
+    if (!tvAtivo) return;
+    const d = roteiro[tvIdx++ % roteiro.length];
+    voar(d, {duracao:9000, tv:true});
+    setTimeout(()=>{ if(tvAtivo){ legenda(d.nm, d.t, 11000); falar(`${d.nm}. ${d.t}`);} }, 6500);
+    tvTimer = setTimeout(proximo, 22000);
+  };
+  proximo();
+}
+$('#bt-tv').onclick = () => passeio(!tvAtivo);
+$('#sair-cinema').onclick = () => passeio(false);
+
+/* ---------- busca de cidades ---------- */
+let municipios = [], ufs = {};
+fetch('dados/municipios.json').then(r=>r.json()).then(j=>{
+  j.estados.forEach(e => ufs[e.uf] = e.nome);
+  municipios = j.municipios.map(m => ({id:m[0], nome:m[1], uf:m[2], lat:m[3], lon:m[4], k:sem(m[1])}));
+});
+const busca = $('#busca'), res = $('#resultados');
+let achados = [], sel = 0;
+busca.addEventListener('input', () => {
+  const q = sem(busca.value.trim());
+  if (q.length < 2){ res.classList.remove('ab'); return; }
+  achados = municipios.filter(m=>m.k.startsWith(q)).concat(municipios.filter(m=>!m.k.startsWith(q) && m.k.includes(q))).slice(0,8);
+  sel = 0;
+  res.innerHTML = achados.map((m,i)=>`<div data-i="${i}" class="${i===0?'sel':''}">${m.nome}<small>${m.uf}</small></div>`).join('') || '<div>Nenhuma cidade encontrada</div>';
+  res.classList.add('ab');
+});
+busca.addEventListener('keydown', e => {
+  if (!achados.length) return;
+  if (e.key==='ArrowDown'||e.key==='ArrowUp'){ sel=(sel+(e.key==='ArrowDown'?1:-1)+achados.length)%achados.length; [...res.children].forEach((c,i)=>c.classList.toggle('sel',i===sel)); e.preventDefault(); }
+  if (e.key==='Enter'){ irCidade(achados[sel]); }
+});
+res.addEventListener('click', e => { const i = e.target.closest('[data-i]')?.dataset.i; if (i!=null) irCidade(achados[i]); });
+function irCidade(m){
+  res.classList.remove('ab'); busca.value = m.nome; busca.blur(); fecharPaineis();
+  voar({c:[m.lon,m.lat], z:12.4, p:66, b:Math.random()*360});
+  setTimeout(()=>{ mostrarCartao({titulo:m.nome, sub:ufs[m.uf]||m.uf, lngLat:{lng:m.lon,lat:m.lat}}); falar(`${m.nome}, ${ufs[m.uf]||m.uf}.`); }, 5600);
+}
+
+/* ---------- estado e cidade mais próxima de um ponto ---------- */
+let estadosGeo = null;
+fetch('dados/estados.json').then(r=>r.json()).then(j=>estadosGeo=j);
+function dentro(pt, anel){ let d=false; for(let i=0,j=anel.length-1;i<anel.length;j=i++){ const [xi,yi]=anel[i],[xj,yj]=anel[j]; if(((yi>pt[1])!==(yj>pt[1])) && (pt[0] < (xj-xi)*(pt[1]-yi)/(yj-yi)+xi)) d=!d; } return d; }
+function estadoEm(lng,lat){
+  if (!estadosGeo) return null;
+  for (const f of estadosGeo.features){
+    const g=f.geometry, polys = g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    if (polys.some(p=>dentro([lng,lat],p[0]))) return f.properties;
+  }
+  return null;
+}
+function cidadePerto(lng,lat){
+  let best=null, bd=1e9; const k=Math.cos(lat*RAD);
+  for (const m of municipios){ const d=((m.lon-lng)*k)**2+(m.lat-lat)**2; if(d<bd){bd=d;best=m;} }
+  return best ? {...best, km: Math.sqrt(bd)*111} : null;
+}
+
+/* ---------- cartão do lugar ---------- */
+let cartaoLugar = null, cartaoTexto = '';
+function mostrarCartao({titulo, sub, texto, lngLat}){
+  cartaoLugar = lngLat;
+  const alt = map.queryTerrainElevation ? map.queryTerrainElevation([lngLat.lng, lngLat.lat]) : null;
+  const altM = alt!=null ? alt / (map.getTerrain()?.exaggeration || 1) : null;
+  const s = posSol(dataDaCena(), lngLat.lat, lngLat.lng);
+  $('#c-titulo').textContent = titulo; $('#c-sub').textContent = sub || '';
+  $('#c-texto').textContent = texto || ''; $('#c-texto').style.display = texto ? 'block' : 'none';
+  $('#c-dados').innerHTML = `
+    <div class="dado"><span>Altitude</span><b>${altM!=null ? fmt(Math.max(0,altM))+' m' : '—'}</b></div>
+    <div class="dado"><span>Sol agora</span><b>${s.alt>0 ? fmt(s.alt)+'° de altura' : 'abaixo do horizonte'}</b></div>
+    <div class="dado"><span>Latitude</span><b>${fmt(Math.abs(lngLat.lat),3)}° ${lngLat.lat<0?'S':'N'}</b></div>
+    <div class="dado"><span>Longitude</span><b>${fmt(Math.abs(lngLat.lng),3)}° O</b></div>`;
+  cartaoTexto = `${titulo}. ${sub||''}. ${texto||''} Altitude de ${altM!=null?Math.round(Math.max(0,altM)):'?'} metros.`;
+  $('#ajustes').classList.remove('ab'); $('#bt-ajustes').classList.remove('on');
+  $('#cartao').classList.add('ab');
+}
+$('#fecha-cartao').onclick = () => $('#cartao').classList.remove('ab');
+$('#c-voar').onclick = () => { if(cartaoLugar){ voar({c:[cartaoLugar.lng,cartaoLugar.lat], z:Math.max(map.getZoom(),12.5), p:72, b:map.getBearing()+40}); } };
+$('#c-ouvir').onclick = () => { const v=voz; voz=true; falar(cartaoTexto); voz=v; };
+
+map.on('click', e => {
+  if (tvAtivo) return;
+  const {lng,lat} = e.lngLat;
+  const est = estadoEm(lng,lat);
+  if (!est){ aviso('Vera Cruz mostra só o Brasil. Toque dentro do mapa do país.'); return; }
+  const c = cidadePerto(lng,lat);
+  mostrarCartao({
+    titulo: c && c.km < 8 ? c.nome : (c ? `Perto de ${c.nome}` : est.nome),
+    sub: c && c.km >= 8 ? `${est.nome} · a ${fmt(c.km)} km da cidade` : est.nome + ' · ' + est.regiao,
+    lngLat: e.lngLat
+  });
+});
+
+let avT; function aviso(t){ const a=$('#aviso'); a.textContent=t; a.classList.add('ab'); clearTimeout(avT); avT=setTimeout(()=>a.classList.remove('ab'),3500); }
+
+/* ---------- botões ---------- */
+function fecharPaineis(){ $('#cartao').classList.remove('ab'); $('#ajustes').classList.remove('ab'); $('#bt-ajustes').classList.remove('on'); }
+$('#bt-ajustes').onclick = () => { const ab=!$('#ajustes').classList.contains('ab'); $('#cartao').classList.remove('ab'); $('#ajustes').classList.toggle('ab',ab); $('#bt-ajustes').classList.toggle('on',ab); };
+$('#bt-orbita').onclick = () => { if (map.getPitch() < 30) map.easeTo({pitch:60, duration:1500}); orbita(!orbitando); };
+$('#bt-voz').onclick = () => { voz=!voz; $('#bt-voz').classList.toggle('on',voz); $('#bt-voz').textContent = voz?'🔊':'🔈'; if(voz) falar('Narração ligada.'); else speechSynthesis?.cancel?.(); };
+$('#bt-local').onclick = () => {
+  if (!navigator.geolocation) return aviso('Seu aparelho não informa a localização.');
+  navigator.geolocation.getCurrentPosition(p => {
+    const {longitude:lng, latitude:lat} = p.coords;
+    if (!estadoEm(lng,lat)) return aviso('Você parece estar fora do Brasil.');
+    const c = cidadePerto(lng,lat);
+    voar({c:[lng,lat], z:13, p:68, b:0});
+    setTimeout(()=>mostrarCartao({titulo:'Você está aqui', sub: c ? `${c.nome} · ${ufs[c.uf]||c.uf}` : '', lngLat:{lng,lat}}), 5600);
+  }, () => aviso('Não consegui pegar sua localização.'), {enableHighAccuracy:true, timeout:10000});
+};
+$('#marca').onclick = () => irDestino(DESTINOS[0]);
+
+$('#hora').addEventListener('input', e => { horaManual = +e.target.value; document.querySelectorAll('#ajustes .chip[data-h], #agora').forEach(c=>c.classList.remove('on')); aplicarLuz(); });
+$('#agora').onclick = e => { horaManual = null; document.querySelectorAll('#ajustes [data-h]').forEach(c=>c.classList.remove('on')); e.target.classList.add('on'); aplicarLuz(); };
+document.querySelectorAll('#ajustes [data-h]').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#ajustes [data-h], #agora').forEach(x=>x.classList.remove('on')); c.classList.add('on');
+  const h = c.dataset.h;
+  animarHora(h==='nascer' ? minutoDoSol(true) : h==='por' ? minutoDoSol(false) : +h);
+});
+// acha o minuto (horário de Brasília) em que o sol fica a ~3° do horizonte no ponto central do mapa
+function minutoDoSol(manha){
+  const c = map.getCenter(), agora = new Date();
+  const base = Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate()) + 180*60000;
+  const ini = manha ? 240 : 900, fim = manha ? 600 : 1260;
+  for (let m = ini; m <= fim; m += 2){
+    const a = posSol(new Date(base + m*60000), c.lat, c.lng).alt;
+    if (manha ? a >= 3 : a <= 3) return m;
+  }
+  return manha ? 360 : 1080;
+}
+function animarHora(alvo){
+  const ini = horaManual ?? +$('#hora').value; let delta = ((alvo - ini + 1440) % 1440); const t0 = performance.now(), dur = 2500;
+  const passo = t => { const k = Math.min(1,(t-t0)/dur), e = k<.5?2*k*k:1-(-2*k+2)**2/2; horaManual = Math.round(ini + delta*e) % 1440; aplicarLuz(); if(k<1) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+}
+$('#exa').addEventListener('input', e => { exagero=+e.target.value; $('#exa-txt').textContent = fmt(exagero,1)+'×'; if(!leve) map.setTerrain({source:'relevo', exaggeration:exagero}); });
+$('#ch-nomes').onclick = e => { const on=e.target.classList.toggle('on'); map.setLayoutProperty('nomes','visibility',on?'visible':'none'); };
+$('#ch-estados').onclick = e => { const on=e.target.classList.toggle('on'); map.setLayoutProperty('estados','visibility',on?'visible':'none'); };
+$('#ch-leve').onclick = e => { leve = e.target.classList.toggle('on'); aplicarLeve(); };
+function aplicarLeve(){
+  $('#ch-leve').classList.toggle('on', leve);
+  map.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio||1, 2));
+  map.setTerrain(leve ? {source:'relevo', exaggeration:1} : {source:'relevo', exaggeration:exagero});
+  document.getElementById('grao').style.display = leve ? 'none' : '';
+  aplicarLuz();
+}
+
+/* ---------- abertura ---------- */
+map.on('load', () => {
+  aplicarLuz();
+  if (leve) aplicarLeve();
+  setInterval(() => { if (horaManual===null) aplicarLuz(); }, 60000);
+  map.on('moveend', aplicarLuz);
+  // o globo gira devagar enquanto a abertura está na tela
+  orbitando = false;
+  const girarGlobo = () => { if (comecou) return; map.setCenter([map.getCenter().lng - .06, -8]); requestAnimationFrame(girarGlobo); };
+  requestAnimationFrame(girarGlobo);
+
+  // link direto: ?lugar=veadeiros
+  const lugar = new URLSearchParams(location.search).get('lugar');
+  if (lugar) { const d = DESTINOS.find(x=>x.id===lugar); if (d) setTimeout(()=>comecar(d), 600); }
+});
+
+let comecou = false;
+function comecar(destinoInicial){
+  if (comecou) return; comecou = true;
+  $('#abertura').classList.add('some');
+  document.body.classList.add('cinema');
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();
+  map.flyTo({center:[-53.5,-14.5], zoom:3.3, pitch:20, bearing:0, duration:6500, curve:1.2, essential:true});
+  setTimeout(()=>legenda('Vera Cruz', 'Foi assim que os portugueses chamaram esta terra em 1500.', 5200), 900);
+  setTimeout(()=>{
+    document.body.classList.remove('cinema','carregando');
+    if (destinoInicial && destinoInicial.id!=='brasil') irDestino(destinoInicial);
+  }, 6800);
+}
+$('#comecar').onclick = () => comecar();
+
+</script>
+</body>
+</html>
