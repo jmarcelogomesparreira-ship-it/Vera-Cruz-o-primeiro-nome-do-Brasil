@@ -165,7 +165,7 @@
     <label>Hora do dia <b id="hora-txt">--:--</b></label>
     <input type="range" id="hora" min="0" max="1439" step="5">
     <div class="chips" style="margin-top:8px">
-      <button class="chip on" id="agora">Agora</button>
+      <button class="chip" id="agora">Hora real</button>
       <button class="chip" data-h="nascer">Nascer do sol</button>
       <button class="chip" data-h="720">Meio-dia</button>
       <button class="chip" data-h="por">Pôr do sol</button>
@@ -310,7 +310,7 @@ function posSol(data, lat, lon){
   return {alt: alt/RAD, az: (az/RAD + 180) % 360}; // az: graus a partir do norte, sentido horário
 }
 
-let horaManual = null; // minutos do dia (horário de Brasília) ou null = agora
+let horaManual = 960; // 16:00: luz de fim de tarde, sombras bonitas // minutos do dia (horário de Brasília) ou null = agora
 function dataDaCena(){
   if (horaManual === null) return new Date();
   const agora = new Date();
@@ -336,7 +336,7 @@ function aplicarLuz(){
 
   map.setSky({
     'sky-color': rgb(ceu), 'horizon-color': rgb(hor), 'fog-color': rgb(mix(hor,[0,0,0],.25)),
-    'sky-horizon-blend': .6, 'horizon-fog-blend': .5, 'fog-ground-blend': .35,
+    'sky-horizon-blend': .5, 'horizon-fog-blend': .3, 'fog-ground-blend': .85,
     'atmosphere-blend': ['interpolate',['linear'],['zoom'],0,1,5,1,8,0]
   });
   map.setPaintProperty('satelite','raster-brightness-max', ['interpolate',['linear'],['zoom'],6,.18 + .82*dia,9,.32 + .68*dia]);
@@ -604,7 +604,6 @@ function comecar(destinoInicial){
   setTimeout(()=>legenda('Vera Cruz', 'Foi assim que os portugueses chamaram esta terra em 1500.', 5200), 900);
   setTimeout(()=>{
     document.body.classList.remove('cinema','carregando');
-    if (horaManual===null && posSol(new Date(), -15, -50).alt < -4) avisoNoite();
     if (destinoInicial && destinoInicial.id!=='brasil') irDestino(destinoInicial);
   }, 6800);
 }
