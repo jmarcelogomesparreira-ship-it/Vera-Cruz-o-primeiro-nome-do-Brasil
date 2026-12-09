@@ -111,7 +111,7 @@
   #sair-cinema{position:fixed;top:calc(9vh + 10px);right:14px;z-index:36;display:none;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4);color:#fff;font:600 12px Inter;cursor:pointer}
   body.cinema #sair-cinema{display:block}
 
-  #aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:20;padding:10px 16px;font-size:13px;display:none}
+  #aviso{position:fixed;top:calc(74px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:20;padding:10px 16px;font-size:13px;display:none;white-space:nowrap}
   #aviso.ab{display:block}
 
   @media (max-width:640px){
@@ -339,9 +339,13 @@ function aplicarLuz(){
     'sky-horizon-blend': .6, 'horizon-fog-blend': .5, 'fog-ground-blend': .35,
     'atmosphere-blend': ['interpolate',['linear'],['zoom'],0,1,5,1,8,0]
   });
-  map.setPaintProperty('satelite','raster-brightness-max', .18 + .82*dia);
+  map.setPaintProperty('satelite','raster-brightness-max', ['interpolate',['linear'],['zoom'],6,.18 + .82*dia,9,.32 + .68*dia]);
   map.setPaintProperty('satelite','raster-saturation', .12 + dourado*.25 - (1-dia)*.4);
-  map.setPaintProperty('noite','raster-opacity', clamp(1 - dia*1.4, 0, .9));
+  // luzes da NASA só de longe (a imagem tem pouca resolução e vira um borrão de perto)
+  const luz = clamp(1 - dia*1.4, 0, .9);
+  map.setPaintProperty('noite','raster-opacity', ['interpolate',['linear'],['zoom'],4,luz,7,luz*.6,8.5,0]);
+  // de perto, à noite, o satélite fica azulado como luar
+  map.setPaintProperty('satelite','raster-hue-rotate', (1-dia)*25);
   map.setPaintProperty('sombra','hillshade-illumination-direction', s.az);
   map.setPaintProperty('sombra','hillshade-exaggeration', leve ? 0 : clamp(.25 + (1 - clamp(s.alt,0,60)/60)*.5, .25, .75) * (dia>0 ? 1 : .4));
 
@@ -514,6 +518,12 @@ map.on('click', e => {
   });
 });
 
+function avisoNoite(){
+  const a=$('#aviso');
+  a.innerHTML='🌙 É noite agora no Brasil. <button class="chip on" id="ver-dia" style="margin-left:8px">Ver de dia</button>';
+  a.classList.add('ab'); clearTimeout(avT); avT=setTimeout(()=>a.classList.remove('ab'),9000);
+  $('#ver-dia').onclick=()=>{ a.classList.remove('ab'); document.querySelectorAll('#ajustes .chip').forEach(x=>x.classList.remove('on')); animarHora(minutoDoSol(false)-150); };
+}
 let avT; function aviso(t){ const a=$('#aviso'); a.textContent=t; a.classList.add('ab'); clearTimeout(avT); avT=setTimeout(()=>a.classList.remove('ab'),3500); }
 
 /* ---------- botões ---------- */
@@ -594,6 +604,7 @@ function comecar(destinoInicial){
   setTimeout(()=>legenda('Vera Cruz', 'Foi assim que os portugueses chamaram esta terra em 1500.', 5200), 900);
   setTimeout(()=>{
     document.body.classList.remove('cinema','carregando');
+    if (horaManual===null && posSol(new Date(), -15, -50).alt < -4) avisoNoite();
     if (destinoInicial && destinoInicial.id!=='brasil') irDestino(destinoInicial);
   }, 6800);
 }
