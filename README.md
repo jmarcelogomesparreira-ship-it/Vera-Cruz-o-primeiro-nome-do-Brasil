@@ -2,7 +2,7 @@
 
 **O Brasil inteiro em 3D, com cara de filme.** Serras, chapadas e vales em relevo de verdade, imagem de satélite, o sol na posição real de agora (nascer, pôr do sol e noite com as luzes das cidades) e voos de câmera narrados pelos lugares mais bonitos do país.
 
-🔗 **Acesse:** https://jmarcelogomesparreira-ship-it.github.io/vera-cruz-o-primeiro-nome-do-brasil/
+🔗 **Acesse:** https://jmarcelogomesparreira-ship-it.github.io/Vera-Cruz-o-primeiro-nome-do-Brasil/
 
 > A ideia é ir além do Google Earth no que ele é fraco no Brasil: fora das capitais, ele é uma foto chapada. Aqui o mapa vai ganhar árvores 3D por bioma, rios com água viva, a estação do ano real e informação sobre cada pedaço do país.
 
